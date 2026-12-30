@@ -1,5 +1,40 @@
-const $ = (x) => document.getElementById(x),
-  msg = (x) => ($("notice").textContent = x);
+﻿import { initSubtitles, drawSubtitle } from "./subtitles.js";
+const $ = (id) => document.getElementById(id),
+  stage = $("stage");
+function icon(name) {
+  return (
+    '<svg class="icon" aria-hidden="true"><use href="icons.svg#' +
+    name +
+    '"></use></svg>'
+  );
+}
+document
+  .querySelectorAll("[data-icon]")
+  .forEach((i) => (i.outerHTML = icon(i.dataset.icon)));
+let messageTimer;
+function msg(x) {
+  clearTimeout(messageTimer);
+  $("notice").textContent = x;
+  if (x) messageTimer = setTimeout(() => msg(""), 6000);
+}
+function dialog(which) {
+  for (const panel of $("modal").querySelectorAll(":scope > div"))
+    panel.hidden = panel.id !== which;
+  $("modal").showModal();
+}
+$("help").onclick = () => dialog("guide");
+$("shortcuts").onclick = () => dialog("keys");
+$("dismiss").onclick = () => $("modal").close();
+$("modal").onclick = (e) => {
+  if (e.target === $("modal")) $("modal").close();
+};
+$("refresh").onclick = () => {
+  send("list", live);
+  $("refresh").classList.add("spinning");
+  setTimeout(() => $("refresh").classList.remove("spinning"), 700);
+};
+let speed = 1;
+const rates = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const id = crypto.randomUUID(),
   live = "twinreel/live4",
   rooms = new Map(),
@@ -44,31 +79,48 @@ function advertise() {
   if (host === id)
     send("room", live, { file: f.name, size: f.size, full: !!guest });
 }
+
 function render() {
   const box = $("rooms");
-  box.innerHTML = rooms.size
-    ? ""
-    : "<p>No live rooms yet. Start one on either device.</p>";
+  $("count").textContent = rooms.size;
+  $("empty").hidden = !!rooms.size;
+  for (const b of [...box.children]) if (!rooms.has(b.id.slice(2))) b.remove();
   for (const r of rooms.values()) {
-    const b = document.createElement("button");
+    let b = $("r-" + r.id);
+    if (!b) {
+      b = document.createElement("button");
+      b.id = "r-" + r.id;
+      b.innerHTML =
+        '<span class="avatar"></span><span><strong></strong><small></small></span>' +
+        icon("arrow-right");
+      box.append(b);
+    }
     b.disabled = r.full;
-    b.textContent = r.full ? r.name + " · Full" : "Watch with " + r.name + " →";
+    b.querySelector(".avatar").textContent =
+      Array.from(r.name)[0]?.toUpperCase() || "?";
+    b.querySelector("strong").textContent = r.full
+      ? r.name + " · Full"
+      : "Watch with " + r.name;
+    b.querySelector("small").textContent = r.file;
     b.onclick = () => pick(r);
-    box.append(b);
   }
 }
 c.on("connect", () => {
-  $("net").textContent = "● Online";
+  $("net").textContent = "Connected";
+  $("net").classList.add("online");
   c.subscribe(live, () => {
     send("list", live);
     advertise();
   });
   if (topic) c.subscribe(topic);
 });
-c.on("close", () => ($("net").textContent = "Reconnecting…"));
+c.on("close", () => {
+  $("net").classList.remove("online");
+  $("net").textContent = "Reconnecting…";
+});
 c.on("error", () => msg("Check your network connection."));
 function sync(type, t = p.time(), on = playing) {
-  send(type, topic, { version, owner, t, on });
+  send(type, topic, { version, owner, t, on, speed });
 }
 c.on("message", async (path, b) => {
   if (b.length > 4096) return;
@@ -111,11 +163,20 @@ c.on("message", async (path, b) => {
     return;
   if (m.type === "bye") {
     guest = null;
+    updateStatus();
     advertise();
     return;
   }
   if (!Number.isFinite(m.t) || !Number.isSafeInteger(m.version)) return;
+  if (
+    m.t < 0 ||
+    m.t > p.d + 1 ||
+    typeof m.on !== "boolean" ||
+    typeof m.owner !== "string"
+  )
+    return;
   guest = m;
+  updateStatus();
   if (m.type === "hello") {
     advertise();
     sync("welcome");
@@ -130,10 +191,13 @@ c.on("message", async (path, b) => {
           m.owner === owner &&
           (owner || host) === m.id &&
           !busy &&
-          (playing !== m.on || Math.abs(p.time() - m.t) > 1.2))))
+          (speed !== (m.speed ?? 1) ||
+            playing !== m.on ||
+            Math.abs(p.time() - m.t) > 1.2))))
   ) {
     version = m.version;
     owner = m.owner;
+    setSpeed(m.speed ?? 1);
     apply(m.t, m.on);
   }
 });
@@ -143,21 +207,25 @@ function pick(r) {
     who.focus();
     return;
   }
-  localStorage.viewer = who.value.trim();
+  who.value = who.value.trim();
+  localStorage.viewer = who.value;
   selected = r;
   if (r) {
-    msg("Choose " + r.file);
-    if (
-      !confirm(
-        "Watch with " + r.name + "? Select this exact file:\n\n" + r.file,
-      )
-    )
-      return;
-  }
+    $("friend").textContent = "Watch with " + r.name;
+    $("required").textContent = r.file;
+    dialog("join");
+  } else choose();
+}
+function choose() {
+  $("modal").close();
   $("file").value = "";
   $("file").click();
 }
-$("start").onclick = () => pick(null);
+$("choose").onclick = choose;
+$("create").onsubmit = (e) => {
+  e.preventDefault();
+  pick(null);
+};
 async function open() {
   const s = $("screen");
   if (/\.(mp4|webm|mov|m4v)$/i.test(f.name)) {
@@ -180,6 +248,7 @@ async function open() {
         play: () => v.play(),
         pause: () => v.pause(),
         volume: (x) => (v.volume = x),
+        rate: (x) => (v.playbackRate = x),
       };
     }
     s.replaceChildren();
@@ -192,15 +261,17 @@ async function open() {
   a.on("ended", end);
   a.on("error", () => msg("Decoder error. Try H.264/AAC MP4 on both devices."));
   await a.load(f);
-  await a.play();
+  await a.play({ subtitle: false });
   await a.pause();
   return {
     time: () => Number(a.currentTime) / 1000,
     d: Number(a.getDuration()) / 1000,
     seek: (t) => a.seek(BigInt(Math.round(t * 1000))),
-    play: () => a.play(),
+    play: () => a.play({ subtitle: false }),
     pause: () => a.pause(),
     volume: (x) => a.setVolume(x),
+    rate: (x) => a.setPlaybackRate(x),
+    av: a,
   };
 }
 $("file").onchange = async () => {
@@ -212,7 +283,7 @@ $("file").onchange = async () => {
   $("home").hidden = true;
   $("watch").hidden = false;
   $("title").textContent = f.name;
-  msg("Opening video locally…");
+  msg("");
   try {
     const parts = [String(f.size)];
     for (let i = 0; i <= 8; i++) {
@@ -243,10 +314,16 @@ $("file").onchange = async () => {
     );
     topic = "twinreel/play5/" + host;
     c.subscribe(topic, () => (r ? sync("hello") : advertise()));
-    msg("");
+    initSubtitles(f);
+    setupAudio();
+    setVolume(Number(localStorage.volume ?? 1));
+    $("loading").hidden = true;
+    updateStatus();
+    paint();
+    wake();
   } catch (e) {
     console.error(e);
-    msg("Cannot open this file. Try H.264/AAC MP4 on both devices.");
+    $("loading").textContent = "Couldn’t open this file. Try an H.264/AAC MP4.";
   }
 };
 let pending;
@@ -260,9 +337,12 @@ async function apply(t, on) {
       pending = null;
       const changed = playing !== target.on;
       playing = target.on;
+      paint();
+      wake();
       if (!playing && changed) await p.pause();
       if (Math.abs(p.time() - target.t) > 0.25) await p.seek(target.t);
       if (playing && changed) await p.play();
+      save();
     }
   } catch (e) {
     playing = false;
@@ -270,6 +350,7 @@ async function apply(t, on) {
     console.error(e);
   } finally {
     busy = false;
+    paint();
   }
 }
 function command(t, on) {
@@ -283,34 +364,260 @@ function command(t, on) {
 function end() {
   playing = false;
   localStorage[key] = 0;
+  paint();
+  wake();
 }
+
+function label(id, name, text) {
+  const b = $(id);
+  if (b.dataset.key === name) return;
+  b.dataset.key = name;
+  b.innerHTML = icon(name);
+  b.title = text;
+  b.setAttribute("aria-label", text.split(" (")[0]);
+}
+function setSpeed(x) {
+  if (!rates.includes(x)) return;
+  if (speed !== x) p.rate(x);
+  speed = x;
+  $("speed").textContent = x + "×";
+  for (const b of $("options").children)
+    b.classList.toggle("chosen", +b.value === x);
+}
+for (const rate of rates) {
+  let b = document.createElement("button");
+  b.value = rate;
+  b.textContent = rate + "×";
+  b.onclick = () => {
+    setSpeed(rate);
+    command(p.time(), playing);
+    closePanel();
+  };
+  $("options").append(b);
+}
+setSpeed(1);
+function setupAudio() {
+  if (!p.av) return;
+  const streams = p.av.getStreams().filter((s) => s.mediaType === "Audio");
+  if (streams.length < 2) return;
+  $("sound").hidden = false;
+  for (const s of streams) {
+    const b = document.createElement("button");
+    b.textContent =
+      [s.metadata?.title, s.metadata?.language].filter(Boolean).join(" · ") ||
+      "Track " + s.index;
+    b.classList.toggle("chosen", s.id === p.av.getSelectedAudioStreamId());
+    b.onclick = async () => {
+      try {
+        await p.av.selectAudio(s.id);
+        for (const item of $("audio").children)
+          item.classList.toggle("chosen", item === b);
+        closePanel();
+      } catch {
+        flash("Can’t switch audio tracks");
+      }
+    };
+    $("audio").append(b);
+  }
+}
+let hideTimer, flashTimer;
+function flash(text) {
+  $("flash").textContent = text;
+  $("flash").hidden = false;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => ($("flash").hidden = true), 850);
+}
+function wake() {
+  stage.classList.remove("idle");
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => {
+    if (
+      playing &&
+      $("popup").hidden &&
+      !drag &&
+      !stage.querySelector(":focus-visible") &&
+      !(matchMedia("(hover:hover)").matches && $("deck").matches(":hover"))
+    )
+      stage.classList.add("idle");
+  }, 2450);
+}
+stage.onpointermove = wake;
+stage.onpointerleave = wake;
+stage.onfocusin = wake;
+function closePanel() {
+  $("popup").hidden = true;
+  for (const b of stage.querySelectorAll("[data-panel]"))
+    b.setAttribute("aria-expanded", "false");
+  wake();
+}
+$("close").onclick = closePanel;
+for (const b of stage.querySelectorAll("[data-panel]")) {
+  b.onclick = () => {
+    const panel = b.dataset.panel;
+    if (!$(panel).hidden && !$("popup").hidden) return closePanel();
+    closePanel();
+    $("popup").hidden = false;
+    b.setAttribute("aria-expanded", "true");
+    $("panelTitle").textContent = b.getAttribute("aria-label");
+    for (const key of ["rates", "captions", "audio"])
+      $(key).hidden = key !== panel;
+    $("popup").scrollTop = 0;
+  };
+}
+document.addEventListener("pointerdown", (e) => {
+  if (!$("popup").hidden && !e.target.closest("#popup,[data-panel],#screen"))
+    closePanel();
+});
 $("toggle").onclick = () =>
   p && command(p.time() >= p.d - 0.1 ? 0 : p.time(), !playing);
-$("screen").onclick = $("toggle").onclick;
-$("back").onclick = () => p && command(p.time() - 10, playing);
-$("next").onclick = () => p && command(p.time() + 10, playing);
-$("bar").oninput = () => (drag = true);
-$("bar").onchange = (e) => {
-  drag = false;
-  command(+e.target.value, playing);
+$("big").onclick = $("toggle").onclick;
+let tap;
+$("screen").onclick = (e) => {
+  if (!$("popup").hidden) return closePanel();
+  if (stage.classList.contains("idle") && e.pointerType === "touch")
+    return wake();
+  clearTimeout(tap);
+  if (e.detail < 2) tap = setTimeout(() => $("toggle").click(), 220);
 };
-$("vol").oninput = (e) => p?.volume(+e.target.value);
-$("full").onclick = () =>
-  document.fullscreenElement
-    ? document.exitFullscreen()
-    : $("stage").requestFullscreen();
-document.onkeydown = (e) => {
-  if (!p || e.target.tagName === "INPUT") return;
-  const action = { Space: "toggle", ArrowLeft: "back", ArrowRight: "next" }[
-    e.code
-  ];
-  if (action) {
-    e.preventDefault();
-    $(action).click();
+$("screen").ondblclick = () => {
+  clearTimeout(tap);
+  $("full").click();
+};
+function skip(dt) {
+  if (p) {
+    command(p.time() + dt, playing);
+    flash((dt > 0 ? "+" : "") + dt + "s");
+  }
+}
+$("back").onclick = () => skip(-10);
+$("next").onclick = () => skip(10);
+const bar = $("bar"),
+  vol = $("vol");
+const fmt = (t) =>
+  new Date(Math.max(0, t) * 1000).toISOString().slice(t >= 3600 ? 11 : 14, 19);
+function fill(el) {
+  el.style.setProperty("--pct", (el.value / el.max) * 100 + "%");
+}
+function preview(ratio) {
+  const tip = $("tip");
+  tip.hidden = false;
+  tip.textContent = fmt(ratio * bar.max);
+  tip.style.left = "clamp(36px," + ratio * 100 + "%,100% - 36px)";
+}
+bar.onpointermove = (e) => {
+  if (!drag) preview(Math.min(1, Math.max(0, e.offsetX / bar.clientWidth)));
+};
+bar.onpointerleave = () => {
+  if (!drag) $("tip").hidden = true;
+};
+bar.oninput = () => {
+  drag = true;
+  fill(bar);
+  preview(bar.value / bar.max);
+};
+bar.onchange = () => {
+  drag = false;
+  command(+bar.value, playing);
+  $("tip").hidden = true;
+  wake();
+};
+bar.onpointercancel = () => {
+  drag = false;
+  $("tip").hidden = true;
+};
+let audible = 1;
+function setVolume(x) {
+  vol.value = Math.min(1, Math.max(0, x));
+  x = +vol.value;
+  localStorage.volume = x;
+  if (x) audible = x;
+  p?.volume(x);
+  fill(vol);
+  label(
+    "mute",
+    x === 0 ? "volume-x" : x < 0.5 ? "volume-1" : "volume-2",
+    x ? "Mute (M)" : "Unmute (M)",
+  );
+}
+vol.oninput = () => setVolume(+vol.value);
+$("mute").onclick = () => setVolume(+vol.value ? 0 : audible);
+$("theater").onclick = () => {
+  const active = document.body.classList.toggle("cinema");
+  $("theater").classList.toggle("active", active);
+  $("theater").title = active ? "Exit theater mode (T)" : "Theater mode (T)";
+};
+$("full").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await stage.requestFullscreen();
+  } catch {
+    if (!$("theater").hidden) $("theater").click();
   }
 };
+document.onfullscreenchange = () => {
+  label(
+    "full",
+    document.fullscreenElement ? "minimize" : "maximize",
+    document.fullscreenElement ? "Exit fullscreen (F)" : "Fullscreen (F)",
+  );
+  wake();
+};
+for (const [action, key] of Object.entries({
+  "Play / pause": "Space",
+  "Skip 10 seconds": "← / →",
+  Volume: "↑ / ↓",
+  Mute: "M",
+  "Subtitles menu": "C",
+  "Theater mode": "T",
+  Fullscreen: "F",
+  "Jump to percentage": "0 – 9",
+  Shortcuts: "?",
+})) {
+  const dt = document.createElement("dt"),
+    dd = document.createElement("dd");
+  dt.textContent = action;
+  dd.textContent = key;
+  $("keys").querySelector("dl").append(dt, dd);
+}
+document.onkeydown = (e) => {
+  if (!host || $("modal").open || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.code === "Escape") {
+    if (!$("popup").hidden) closePanel();
+    else if (document.body.classList.contains("cinema")) $("theater").click();
+    return;
+  }
+  if (
+    e.target.tagName === "SELECT" ||
+    (e.target.type === "range" && e.code.startsWith("Arrow"))
+  )
+    return;
+  const action = {
+    Space: "toggle",
+    KeyK: "toggle",
+    ArrowLeft: "back",
+    ArrowRight: "next",
+    KeyM: "mute",
+    KeyC: "subs",
+    KeyT: "theater",
+    KeyF: "full",
+  }[e.code];
+  if (action) $(action).click();
+  else if (e.key === "?") dialog("keys");
+  else if (e.code === "ArrowUp" || e.code === "ArrowDown") {
+    setVolume(+vol.value + (e.code === "ArrowUp" ? 0.05 : -0.05));
+    flash(Math.round(100 * vol.value) + "%");
+  } else if (/^Digit/.test(e.code))
+    command((p.d * Number(e.code.at(-1))) / 10, playing);
+  else return;
+  e.preventDefault();
+  wake();
+};
+function save() {
+  if (host && p) localStorage[key] = p.time() > p.d - 0.5 ? 0 : p.time();
+}
 function leave() {
   if (host) {
+    save();
     send("bye");
     if (host === id) send("gone", live);
   }
@@ -320,26 +627,43 @@ $("leave").onclick = () => {
   setTimeout(() => location.reload(), 120);
 };
 window.onpagehide = leave;
-const fmt = (t) =>
-  new Date(Math.max(0, t) * 1000).toISOString().slice(t >= 3600 ? 11 : 14, 19);
-setInterval(() => {
-  if (!p) return;
-  if (!drag) $("bar").value = p.time();
-  $("time").textContent = fmt(+$("bar").value) + " / " + fmt(p.d);
-  $("toggle").textContent = playing ? "Pause" : "Play";
+function updateStatus() {
   $("status").textContent = guest
     ? "Watching with " + guest.name + " · Shared controls"
     : host === id
       ? "Waiting for a friend · Listed as " + who.value
       : "Waiting for matching copy · Check files and room availability";
-}, 250);
+}
+function paint() {
+  if (!host) return;
+  if (!drag) {
+    bar.value = p.time();
+    fill(bar);
+  }
+  const t = fmt(+bar.value) + " / " + fmt(p.d);
+  if ($("time").textContent !== t) {
+    $("time").textContent = t;
+    bar.setAttribute("aria-valuetext", t);
+  }
+  label(
+    "toggle",
+    playing ? "pause" : "play",
+    playing ? "Pause (Space)" : "Play (Space)",
+  );
+  stage.classList.toggle("paused", !playing);
+  drawSubtitle(+bar.value);
+}
+setInterval(paint, 100);
 setInterval(() => {
   for (const [k, r] of rooms) if (Date.now() - r.seen > 14000) rooms.delete(k);
-  if (guest && Date.now() - guest.seen > 13000) guest = null;
+  if (guest && Date.now() - guest.seen > 13000) {
+    guest = null;
+    updateStatus();
+  }
   render();
   advertise();
   if (!host || busy) return;
-  if (p.time() > 0) localStorage[key] = p.time();
+  save();
   if (guest) sync("tick");
   else if (host !== id) sync("hello");
 }, 2500);

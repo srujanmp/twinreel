@@ -1,259 +1,299 @@
 ﻿<!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  /><link rel="icon" href="data:," /><title>TwinReel · Watch together</title>
-  <style>
-    * {
-      box-sizing: border-box;
-    }
-    body {
-      margin: 0;
-      background:
-        radial-gradient(ellipse at 20% 0, #202940, transparent 55%), #0a0e17;
-      color: #f6f7fc;
-      font: 16px/1.5 system-ui;
-      min-height: 100vh;
-    }
-    main {
-      width: min(960px, 92%);
-      margin: auto;
-      padding: 28px 0;
-    }
-    header,
-    .row {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
-    }
-    header {
-      justify-content: space-between;
-      margin-bottom: 6vh;
-    }
-    b {
-      font-size: 23px;
-      letter-spacing: -1px;
-    }
-    em,
-    small {
-      color: #86f3cd;
-      font-style: normal;
-    }
-    small {
-      font-weight: 700;
-      letter-spacing: 2px;
-    }
-    p,
-    footer,
-    #net {
-      color: #acb7ce;
-      font-size: 14px;
-    }
-    h1 {
-      font-size: clamp(38px, 6vw, 66px);
-      letter-spacing: -0.055em;
-      line-height: 1.08;
-      margin: 15px 0;
-    }
-    h2 {
-      margin: 0;
-      letter-spacing: -0.6px;
-    }
-    input,
-    button {
-      font: inherit;
-      color: inherit;
-      border: 1px solid #39435b;
-      background: #101623;
-      border-radius: 12px;
-      padding: 13px 17px;
-      max-width: 100%;
-      accent-color: #82efc9;
-    }
-    button {
-      cursor: pointer;
-      font-weight: 650;
-      background: #28334b;
-    }
-    button:hover {
-      filter: brightness(1.2);
-    }
-    button:disabled {
-      opacity: 0.5;
-      cursor: default;
-    }
-    .green {
-      background: #88f4ce;
-      color: #10231e;
-      border: none;
-    }
-    .cards {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 18px;
-      margin: 26px 0;
-    }
-    article {
-      background: #171e2eee;
-      border: 1px solid #313b52;
-      border-radius: 22px;
-      padding: 26px;
-      overflow-wrap: anywhere;
-    }
-    #rooms button {
-      width: 100%;
-      margin-top: 8px;
-      text-align: left;
-    }
-    #screen,
-    video {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-    }
-    #screen {
-      position: relative;
-      aspect-ratio: 16/9;
-      background: black;
-      overflow: hidden;
-    }
-    #stage {
-      background: #080b10;
-      padding: 10px;
-      border-radius: 15px;
-    }
-    #stage:fullscreen {
-      display: flex;
-      flex-direction: column;
-    }
-    #stage:fullscreen #screen {
-      flex: 1;
-      min-height: 0;
-    }
-    input[type="range"] {
-      padding: 0;
-    }
-    #bar {
-      width: 100%;
-    }
-    #vol {
-      width: 90px;
-    }
-    #notice {
-      color: #ffd697;
-      overflow-wrap: anywhere;
-    }
-    #title {
-      overflow-wrap: anywhere;
-    }
-    footer {
-      margin-top: 30px;
-    }
-    a {
-      color: inherit;
-    }
-    @media (max-width: 650px) {
-      .cards {
-        grid-template-columns: 1fr;
-      }
-      .row {
-        gap: 6px;
-      }
-      button {
-        padding: 10px;
-      }
-      header {
-        margin-bottom: 24px;
-      }
-    }
-  </style>
-  <main>
-    <header>
-      <b><em>▶▶</em> TwinReel</b><span id="net">Connecting…</span>
-    </header>
-    <section id="home">
-      <small>LOCAL VIDEO &nbsp; / &nbsp; SHARED CONTROLS</small>
-      <h1>Movie night, in sync.</h1>
-      <p>
-        Two copies of the same video. Either of you can play, pause or skip.
-      </p>
-      <label
-        >Watch as &nbsp;
-        <input
-          id="who"
-          maxlength="24"
-          placeholder="Your name"
-          autocomplete="off"
-      /></label>
-      <div class="cards">
-        <article>
-          <small>01</small>
-          <h2>Start a room</h2>
-          <p>
-            Choose a video on this device. Your friend can find you by name.
-          </p>
-          <button class="green" id="start">Choose video & start</button>
-        </article>
-        <article>
-          <small>02</small>
-          <h2>Join a live room</h2>
-          <div id="rooms"></div>
-        </article>
-      </div>
-      <p>
-        Public rooms · Your display name and filename are public. Your video
-        stays on your device. Only share filenames you’re comfortable making
-        public.
-      </p>
-    </section>
-    <section id="watch" hidden>
-      <div class="row">
-        <button id="leave">← Leave</button>
-        <h2 id="title"></h2>
-      </div>
-      <p id="status"></p>
-      <div id="stage">
-        <div id="screen"></div>
-        <input
-          type="range"
-          id="bar"
-          aria-label="Position"
-          min="0"
-          max="1"
-          step=".1"
-          value="0"
-        />
-        <div class="row">
-          <button id="back">−10s</button
-          ><button class="green" id="toggle">Play</button
-          ><button id="next">+10s</button><span id="time"></span
-          ><input
-            id="vol"
-            aria-label="Volume"
-            type="range"
-            min="0"
-            max="1"
-            step=".05"
-            value="1"
-          /><button id="full">Fullscreen</button>
-        </div>
-      </div>
-    </section>
-    <p id="notice" role="status"></p>
-    <input
-      type="file"
-      hidden
-      id="file"
-      accept="video/*,.mkv,.avi,.mov,.m4v,.ts,.flv,.webm,.mp4"
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
-    <footer>
-      MKV · MP4 · WebM · MOV & more &nbsp; / &nbsp; Progress saved in this
-      browser &nbsp; / &nbsp;
-      <a href="https://github.com/srujanmp/twinreel">Source</a>
-    </footer>
-  </main>
-  <script src="mqtt.min.js"></script>
-  <script type="module" src="app.js"></script>
+    <title>TwinReel · Watch together</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <link
+      rel="preload"
+      href="jakarta.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <div class="brand">
+          <img src="mark.svg" alt="" width="39" />TwinReel
+        </div>
+        <span id="net">Connecting…</span>
+        <button id="help"><i data-icon="circle-help"></i>How it works</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="home">
+        <div class="hero">
+          <div class="intro">
+            <h1>Movie night,<br /><em>in sync.</em></h1>
+            <p>
+              Watch together from anywhere. Either of you<br class="wide" />
+              can play, pause or skip ahead.
+            </p>
+            <form id="create">
+              <label class="field"
+                ><i data-icon="user-round"></i
+                ><input
+                  id="who"
+                  maxlength="24"
+                  placeholder="Your display name"
+                  autocomplete="off"
+                  aria-label="Your display name"
+                  required
+              /></label>
+              <button class="primary" id="start">
+                <i data-icon="plus"></i>Start a room
+              </button>
+            </form>
+          </div>
+        </div>
+        <div class="row heading">
+          <i data-icon="radio"></i>
+          <h2>Live rooms</h2>
+          <span id="count">0</span
+          ><button id="refresh"><i data-icon="refresh-cw"></i>Refresh</button>
+        </div>
+        <div id="rooms"></div>
+        <div id="empty">
+          <svg viewBox="0 0 106 58" width="98" fill="none" aria-hidden="true">
+            <g stroke="#beabff" stroke-width="1.5" stroke-linejoin="round">
+              <path
+                fill="#42366d"
+                d="M22 41V23q0-10 10-10h14q7 0 7 8 0-8 7-8h14q10 0 10 10v18Z"
+              />
+              <path d="M53 20v16M24 47v6m58-6v6" stroke-width="2.5" />
+              <path
+                fill="#7762b5"
+                d="M18 29q-6 0-6 6v6q0 7 7 7h68q7 0 7-7v-6q0-6-6-6t-6 6v2H24v-2q0-6-6-6Z"
+              />
+              <path d="M36 24h6m21 0h6" stroke="#8d78cc" />
+            </g>
+            <path
+              fill="#d2bcff"
+              d="m12 8 1.5 5L18 15l-4.5 1.5L12 22l-1.5-5.5L6 15l4.5-2zM90 1l1.6 5L96 8l-4.4 1.5L90 15l-1.5-5.5L84 8l4.5-2zM99 16l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"
+            />
+          </svg>
+          <strong>No live rooms yet</strong>
+          <p>Start a room above or wait for a friend to come online.</p>
+        </div>
+        <footer>
+          <i data-icon="shield-check"></i>Videos stay on your device. Room names
+          and filenames are public.<a
+            href="https://github.com/srujanmp/twinreel"
+            >Source</a
+          >
+        </footer>
+      </section>
+      <section id="watch" hidden>
+        <div class="row now">
+          <button id="leave"><i data-icon="arrow-left"></i>Leave</button>
+          <h2 id="title"></h2>
+          <button
+            id="shortcuts"
+            title="Keyboard shortcuts (?)"
+            aria-label="Keyboard shortcuts"
+          >
+            <i data-icon="keyboard"></i>
+          </button>
+        </div>
+        <div id="stage" class="paused">
+          <div id="screen"></div>
+          <div id="caption"><span></span></div>
+          <button id="big" aria-label="Play"><i data-icon="play"></i></button>
+          <div id="flash" role="status" hidden></div>
+          <div id="deck">
+            <div id="seek">
+              <output id="tip" hidden></output
+              ><input
+                type="range"
+                id="bar"
+                aria-label="Seek"
+                min="0"
+                max="1"
+                step="0.1"
+                value="0"
+              />
+            </div>
+            <div class="row controls">
+              <button id="toggle" title="Play (Space)" aria-label="Play">
+                <i data-icon="play"></i>
+              </button>
+              <button
+                id="back"
+                title="Back 10 seconds (←)"
+                aria-label="Back 10 seconds"
+              >
+                <i data-icon="rotate-ccw"></i><b>10</b>
+              </button>
+              <button
+                id="next"
+                title="Forward 10 seconds (→)"
+                aria-label="Forward 10 seconds"
+              >
+                <i data-icon="rotate-cw"></i><b>10</b>
+              </button>
+              <button id="mute" title="Mute (M)" aria-label="Mute">
+                <i data-icon="volume-2"></i>
+              </button>
+              <input
+                id="vol"
+                aria-label="Volume"
+                type="range"
+                min="0"
+                max="1"
+                step=".01"
+                value="1"
+              />
+              <span id="time">0:00 / 0:00</span>
+              <button
+                id="speed"
+                data-panel="rates"
+                title="Shared playback speed"
+                aria-label="Playback speed"
+              >
+                1×
+              </button>
+              <button
+                id="subs"
+                data-panel="captions"
+                title="Subtitles (C)"
+                aria-label="Subtitles"
+              >
+                <i data-icon="captions"></i>
+              </button>
+              <button
+                id="sound"
+                data-panel="audio"
+                title="Audio track"
+                aria-label="Audio track"
+                hidden
+              >
+                <i data-icon="audio-lines"></i>
+              </button>
+              <button
+                id="theater"
+                title="Theater mode (T)"
+                aria-label="Theater mode"
+              >
+                <i data-icon="rectangle-horizontal"></i>
+              </button>
+              <button id="full" title="Fullscreen (F)" aria-label="Fullscreen">
+                <i data-icon="maximize"></i>
+              </button>
+            </div>
+          </div>
+          <div id="popup" hidden>
+            <div class="row popuphead">
+              <strong id="panelTitle"></strong
+              ><button id="close" aria-label="Close menu">
+                <i data-icon="x"></i>
+              </button>
+            </div>
+            <div id="rates" hidden>
+              <small>Changes speed for both viewers</small>
+              <div id="options"></div>
+            </div>
+            <div id="audio" hidden></div>
+            <div id="captions" hidden>
+              <label
+                >Track<select id="track">
+                  <option value="">Off</option>
+                </select></label
+              >
+              <button id="load">
+                <i data-icon="folder-open"></i>Open SRT or VTT file
+              </button>
+              <input type="file" id="subfile" accept=".srt,.vtt" hidden />
+              <div id="adjust" hidden>
+                <label
+                  >Text size<select id="scale">
+                    <option value="0.8">Small</option>
+                    <option value="1" selected>Medium</option>
+                    <option value="1.25">Large</option>
+                    <option value="1.5">Extra large</option>
+                  </select></label
+                >
+                <div class="row timing">
+                  Delay<button
+                    id="earlier"
+                    aria-label="Earlier by half a second"
+                  >
+                    <i data-icon="minus"></i></button
+                  ><output id="offset">0.0s</output
+                  ><button id="later" aria-label="Later by half a second">
+                    <i data-icon="plus"></i>
+                  </button>
+                </div>
+              </div>
+              <small id="subnote">Only changes subtitles on this device.</small>
+            </div>
+          </div>
+          <div id="loading">Opening video…</div>
+        </div>
+        <div class="row details">
+          <i data-icon="users-round"></i><strong id="status"></strong
+          ><span><i data-icon="clock-3"></i>Progress saved locally</span>
+        </div>
+      </section>
+      <p id="notice" role="alert"></p>
+      <input
+        type="file"
+        hidden
+        id="file"
+        accept="video/*,.mkv,.avi,.mov,.m4v,.ts,.flv,.webm,.mp4"
+      />
+    </main>
+    <dialog id="modal">
+      <button id="dismiss" aria-label="Close"><i data-icon="x"></i></button>
+      <div id="guide">
+        <h2>How it works</h2>
+        <ol>
+          <li>
+            <strong>Use the same video</strong>
+            <p>
+              Both viewers need an identical local file with the same name. Try
+              MKV, MP4, WebM or MOV.
+            </p>
+          </li>
+          <li>
+            <strong>Start a room</strong>
+            <p>
+              Enter your name, select Start a room and choose the video. Your
+              name and filename are public.
+            </p>
+          </li>
+          <li>
+            <strong>Watch together</strong>
+            <p>
+              Your friend enters their name, picks your live room and opens
+              their copy. Either of you can pause, seek or change speed. Volume
+              and subtitles are personal.
+            </p>
+          </li>
+        </ol>
+      </div>
+      <div id="join">
+        <h2 id="friend"></h2>
+        <p>Select your local copy of this exact file.</p>
+        <div class="row filename">
+          <i data-icon="file-video"></i><strong id="required"></strong>
+        </div>
+        <button class="primary" id="choose">
+          <i data-icon="folder-open"></i>Choose video
+        </button>
+      </div>
+      <div id="keys">
+        <h2>Keyboard shortcuts</h2>
+        <dl></dl>
+      </div>
+    </dialog>
+    <script src="mqtt.min.js"></script>
+    <script type="module" src="app.js"></script>
+  </body>
 </html>
